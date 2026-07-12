@@ -396,6 +396,21 @@ def test_reasoning_model_token_parameter():
             assert lm.kwargs["max_tokens"] == 1000
 
 
+def test_check_truncation_does_not_crash_for_reasoning_models(caplog):
+    # Reasoning models store the token budget under `max_completion_tokens` rather than
+    # `max_tokens`, so `_check_truncation` must not assume `max_tokens` is present in
+    # `kwargs`; a truncated response should log a warning, not raise `KeyError`.
+    lm = dspy.LM("openai/gpt-5", temperature=1.0, max_tokens=16_000)
+    assert "max_tokens" not in lm.kwargs
+    assert "max_completion_tokens" in lm.kwargs
+
+    results = {"choices": [Choices(message=Message(role="assistant", content=""), finish_reason="length")]}
+    with caplog.at_level("WARNING", logger="dspy.clients.lm"):
+        lm._check_truncation(results)
+    assert "truncated" in caplog.text
+    assert "16000" in caplog.text
+
+
 @pytest.mark.parametrize("model_name", ["openai/o1", "openai/gpt-5-nano", "openai/gpt-5-mini"])
 def test_reasoning_model_requirements(model_name):
     # Should raise assertion error if temperature or max_tokens requirements not met
